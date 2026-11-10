@@ -227,4 +227,5 @@ export interface LiveInsightView {
   limits: string[];
   source: string;
   attempt: InsightAttempt | null;
+  monitor: import("./board_monitor.ts").BoardMonitor;
 }

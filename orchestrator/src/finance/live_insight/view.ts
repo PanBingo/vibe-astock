@@ -10,6 +10,8 @@ import {
   LIMITATIONS, accumulationClues, boardViews, diffusionSignals, findAnomalies, freshnessOf, hotspotBoards, pickBaseline,
 } from "./analyze.ts";
 import { captureLiveInsight, shouldCapture, type CaptureDeps } from "./capture.ts";
+import { monitorBoards } from "./board_monitor.ts";
+import { readCatalog } from "./catalog.ts";
 import { readAttempt, readSnapshots } from "./store.ts";
 import type { CaptureSnapshot, LiveInsightView } from "./types.ts";
 
@@ -71,6 +73,7 @@ export function buildLiveInsightView(ctx: ServiceContext, date: string, now = ne
     accumulation: accumulationClues(snapshots, judgePhase, judgeHm, archive),
     hotspots: hot.hotspots, diffusion: spread.signals, diffusion_note: spread.note ?? hot.note,
     gaps: [...new Set(gaps)], limits: LIMITATIONS, source: INSIGHT_SOURCE,
+    monitor: monitorBoards(snapshots, readCatalog(ctx), { asOf: date, archive, stale: fresh.stale || !!breadthNote, closed: judgePhase === "closed" || judgePhase === "weekend" || judgePhase === "lunch" }),
     attempt,
   };
 }

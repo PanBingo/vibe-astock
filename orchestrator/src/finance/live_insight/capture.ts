@@ -18,6 +18,7 @@ import {
   flowFromParts, indexesFromEnvelope, industryStatsFromEnvelope, isTransportGap, limitUpsFromEnvelope, liveFromEnvelope,
   seriesFromRawJson, turnoverFromEnvelope,
 } from "./parse.ts";
+import { applyCatalogBatch, catalogEnabled, catalogInputFromEnvelope, CATALOG_TOP_N, nextCatalogKind, readCatalog, writeCatalog, type CatalogKind } from "./catalog.ts";
 import { appendSnapshot, readSnapshots, writeAttempt } from "./store.ts";
 import { SNAPSHOT_SCHEMA, type CaptureSnapshot, type InsightAttempt } from "./types.ts";
 
@@ -105,6 +106,8 @@ async function runCapture(ctx: ServiceContext, deps: CaptureDeps): Promise<Captu
     const snapshot = await collect(ctx, fetch, signal, clock, phase, now);
     if (!snapshot) return finish(ctx, clock.day, phase, "failed", "板块、涨跌分布、涨停池和指数都没取到，不写入空快照。", ["核心读数全部缺失"], null, now);
     appendSnapshot(ctx, snapshot);
+    try { await refreshBoardCatalog(ctx, fetch, signal, clock.day, now); }
+    catch (e) { if (signal.aborted) throw e; }
     return finish(ctx, clock.day, phase, "saved", snapshot.gaps.length ? "已存，但有缺项" : null, snapshot.gaps, snapshot, now);
   } catch (e) {
     if (signal.aborted) throw e;
@@ -117,6 +120,17 @@ function finish(ctx: ServiceContext, date: string, phase: Phase, outcome: Insigh
   const attempt: InsightAttempt = { at: now.toISOString(), date, phase, outcome, reason, gaps };
   try { writeAttempt(ctx, attempt); } catch { /* 数据目录写不了时，调用方仍能看到 outcome */ }
   return { outcome, reason, gaps, snapshot, shared: false };
+}
+
+async function refreshBoardCatalog(ctx: ServiceContext, fetch: FetchLike, signal: AbortSignal, day: string, now: Date): Promise<void> {
+  if (!catalogEnabled()) return;
+  const file = readCatalog(ctx);
+  const kind: CatalogKind | null = nextCatalogKind(file, day, now.getTime());
+  if (!kind) return;
+  const row = await one(ctx, fetch, signal, { endpoint: "em_board_fund_flow", args: { board_type: kind, period: "today", top_n: CATALOG_TOP_N } });
+  let input = catalogInputFromEnvelope(row.env, kind, now.toISOString(), day);
+  if (row.gaps.some((g) => /限流|429/.test(g))) input = { ...input, complete: false, reason: "目录请求被限流，不更新板块名单。" };
+  writeCatalog(ctx, applyCatalogBatch(file, input).file);
 }
 
 async function tradingDayOf(ctx: ServiceContext, day: string, fetch: FetchLike, signal: AbortSignal, nowMs: number): Promise<boolean | null> {

@@ -4,11 +4,12 @@
  */
 import { Activity, Layers, Radio, Waves } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useState } from "react";
 import { useAiPage } from "../../../core/ai/pageContext";
 import { Section } from "./FactsPanels";
 import { finite, pctColor, rate, signed, yi } from "./format";
 import { GapsAndSource } from "./ViewBits";
-import type { InsightAccumulation, InsightAnomaly, InsightBoard, InsightDiffusion, InsightHotspot, LiveInsightView, Reliability } from "./insightTypes";
+import type { InsightAccumulation, InsightAnomaly, InsightBoard, InsightDiffusion, InsightHotspot, InsightMonitor, LiveInsightView, Reliability } from "./insightTypes";
 import { useLiveInsight } from "./useLiveInsight";
 
 const REL: Record<Reliability, string> = { high: "高", medium: "中", low: "低" };
@@ -47,6 +48,51 @@ function BoardTable({ rows, label }: { rows: InsightBoard[]; label: string }) {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function BoardMonitor({ monitor }: { monitor: InsightMonitor }) {
+  const [kind, setKind] = useState<"all" | "industry" | "concept">("all");
+  const rows = monitor.rows.filter((r) => kind === "all" || r.kind === kind);
+  return (
+    <div className="space-y-2 text-[13px]">
+      <p>{monitor.session_note}</p>
+      <p className="text-[12px] text-muted-foreground">{monitor.coverage_note}</p>
+      <p className="text-[12px] text-muted-foreground">{monitor.amount_note}</p>
+      <p className="text-[12px] text-muted-foreground">{monitor.catalog_note}</p>
+      <div className="flex flex-wrap gap-2 text-xs">
+        {([["all", "行业和概念"], ["industry", "只看行业"], ["concept", "只看概念"]] as const).map(([key, label]) => (
+          <button key={key} type="button" onClick={() => setKind(key)} className={cn("rounded-lg border px-2 py-1", kind === key ? "border-primary text-foreground" : "border-border/60 text-muted-foreground")}>{label}</button>
+        ))}
+      </div>
+      {!rows.length ? <p>这一侧还没有可观察的板块快照。</p> : (
+        <ul className="space-y-2">
+          {rows.map((r) => (
+            <li key={`${r.kind}-${r.source}-${r.code}`}>
+              <details className="rounded-lg border border-border/60 px-3 py-2">
+                <summary className="cursor-pointer">
+                  <b>{r.kind === "industry" ? "行业" : "概念"} {r.name}</b> <span className="font-mono text-[11px] text-muted-foreground">{r.source}:{r.code}</span>
+                  <span className="ml-2">{r.status_label}</span>
+                  <span className={cn("ml-2 font-mono tabular-nums", pctColor(r.main_net))}>{money(r.main_net)}</span>
+                  <span className="ml-2 font-mono text-[11px] text-muted-foreground">{r.delta_net == null ? "增量 —" : money(r.delta_net)}{r.from_clock && r.to_clock ? ` ${r.from_clock}→${r.to_clock}` : ""}</span>
+                </summary>
+                <p className="mt-1">{r.price_note}</p>
+                <p className="mt-1 text-[12px] text-muted-foreground">{r.breadth_note}</p>
+                <p className="mt-1 text-[12px] text-muted-foreground">{r.diffusion_note}</p>
+                <p className="mt-1 text-[12px] text-muted-foreground">{r.activity_note}</p>
+                <p className="mt-1 text-[11px] text-muted-foreground">{r.points} 个同口径点 · {r.caliber}</p>
+                {r.counter.map((c) => <p key={c} className="mt-1 text-[12px]">反证：{c}</p>)}
+              </details>
+            </li>
+          ))}
+        </ul>
+      )}
+      {monitor.absent.map((a) => <p key={`${a.kind}-${a.code}`} className="text-[12px] text-muted-foreground">{a.kind === "industry" ? "行业" : "概念"} {a.name}（{a.code}）：{a.note}</p>)}
+      {monitor.discoveries.map((d) => (
+        <p key={`${d.kind}-${d.code}`} className="text-[12px]">本系统首次看到 {d.kind === "industry" ? "行业" : "概念"} {d.name}（{d.code}），首次观察 {d.first_seen_day}。设立日期未知。{d.note}</p>
+      ))}
+      {monitor.renames.map((r) => <p key={`${r.kind}-${r.code}`} className="text-[12px] text-muted-foreground">{r.code} 从「{r.previous}」改名为「{r.name}」，不是新设。</p>)}
     </div>
   );
 }
@@ -165,6 +211,10 @@ export function InsightBody({ v, error, paused }: { v: LiveInsightView; error: s
         <p className="text-[13px]">三所涨跌家数：{breadthKnown ? `上涨 ${up} · 下跌 ${down}` : "没取到"}{v.market.breadth?.date ? ` · 上游日期 ${v.market.breadth.date}` : ""}</p>
         {v.market.breadth_note && <p className="mt-1 text-[12px] text-warning">{v.market.breadth_note}</p>}
         <p className="mt-2 text-[13px]">盘中情绪：{v.market.live ? `涨停 ${v.market.live.limit_up ?? "—"} · 炸板 ${v.market.live.broken ?? "—"} · 跌停 ${v.market.live.limit_down ?? "—"} · 最高 ${v.market.live.highest_board ?? "—"} 板${v.market.live.as_of ? ` · ${v.market.live.as_of}` : ""}` : (v.market.live_reason ?? "没有")}</p>
+      </Section>
+
+      <Section icon={Layers} title="行业与概念板块监控" hint="按板块类型和供应商代码分开。净额是供应商统计，不是机构增仓，也不把价弱资金强叫成假流入。">
+        <BoardMonitor monitor={v.monitor} />
       </Section>
 
       <Section icon={Waves} title="板块资金与时间变化" hint={v.board_caliber} caliber={v.board_source === "sina" ? "新浪流入减流出，不能和东财主力净额比。" : "东财主力净额，今日累计，单位元。"}>

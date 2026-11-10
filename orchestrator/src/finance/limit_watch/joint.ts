@@ -6,6 +6,7 @@ import fs from "node:fs";
 
 import { safePath, type ServiceContext } from "../../service.ts";
 import { crossedLunch, diffusionSignals, freshnessOf, hotspotBoards, MIN_BOARD_DELTA_YUAN } from "../live_insight/analyze.ts";
+import { industryIdentity, readCatalog, type CatalogFile } from "../live_insight/catalog.ts";
 import { readAttempt, readSnapshots } from "../live_insight/store.ts";
 import type { CaptureSnapshot } from "../live_insight/types.ts";
 import { loadDay } from "../shortline/intraday.ts";
@@ -50,6 +51,8 @@ export interface JointContext {
   snaps: CaptureSnapshot[];
   emotion: JointEmotion | null;
   emotion_note: string | null;
+  /** 缺省时不引用目录。空目录也不改变原有状态。 */
+  catalog?: CatalogFile | null;
 }
 
 const item = (label: string, value: string, at: string, source: string, counter = "", fail = ""): JointItem =>
@@ -105,7 +108,7 @@ export function loadJointContext(ctx: ServiceContext, asOf: string, now = new Da
   return {
     as_of: asOf, clock: new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(now),
     session, snapshot_date: snaps.length ? snapshotDate : snapshotDate, historical, stale: fresh.stale, stale_text: fresh.stale ? fresh.text : null,
-    snaps, emotion, emotion_note: emotionNote,
+    snaps, emotion, emotion_note: emotionNote, catalog: readCatalog(ctx),
   };
 }
 
@@ -279,6 +282,14 @@ function sectorLeg(symbol: SymbolSummary, ctx: JointContext, at: string): { leg:
   const title = "板块持续性";
   const items: JointItem[] = [];
   const industry = symbol.industry.trim();
+  if (ctx.catalog && industry && industry !== "未分类") {
+    const id = industryIdentity(ctx.catalog, industry);
+    if (id && "code" in id) items.push(item("目录身份", `东财行业代码 ${id.code}。资金按这个代码对齐，不把同名的另一条并进来。`, at, "东财板块目录"));
+    else if (id && "ambiguous" in id) {
+      items.push(item("目录身份", `「${industry}」在目录里有多个行业代码。`, at, "东财板块目录", "同名不能混并。", "不选其中一个代码。"));
+      return { leg: { key: "sector", title, verdict: "同名多个代码", items }, kind: "missing" };
+    }
+  }
   if (!industry || industry === "未分类") {
     items.push(item("行业归属", "入池时没有行业，或是未分类", at, "东财涨停池 hybk", "", "不能按股票名字猜板块。"));
     return { leg: { key: "sector", title, verdict: "没有行业归属", items }, kind: "missing" };

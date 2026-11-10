@@ -68,5 +68,37 @@ export interface LiveInsightView {
   limits: string[];
   source: string;
   attempt: InsightAttempt | null;
+  monitor: InsightMonitor;
   outcome?: string;
+}
+
+export interface InsightMonitorRow {
+  kind: "industry" | "concept";
+  source: string;
+  code: string;
+  name: string;
+  status: "aligned" | "diverge" | "thin" | "insufficient" | "stale";
+  status_label: string;
+  main_net: number | null;
+  delta_net: number | null;
+  points: number;
+  from_clock: string | null;
+  to_clock: string | null;
+  change_pct: number | null;
+  price_note: string;
+  activity_note: string;
+  breadth_note: string;
+  diffusion_note: string;
+  counter: string[];
+  caliber: string;
+}
+export interface InsightMonitor {
+  session_note: string;
+  coverage_note: string;
+  amount_note: string;
+  catalog_note: string;
+  rows: InsightMonitorRow[];
+  absent: { kind: "industry" | "concept"; source: string; code: string; name: string; note: string }[];
+  discoveries: { kind: "industry" | "concept"; source: "eastmoney"; code: string; name: string; first_seen_day: string; first_seen_at: string; source_created: null; note: string }[];
+  renames: { kind: "industry" | "concept"; code: string; name: string; previous: string }[];
 }

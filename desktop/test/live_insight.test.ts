@@ -28,6 +28,22 @@ const base = (): LiveInsightView => ({
   limits: ["疑似建仓只描述统计形态，不能据此推断谁在买。"],
   source: "盘中采集，不是复盘快照。",
   attempt: null,
+  monitor: {
+    session_note: "夹具，不是生产盘中。",
+    coverage_note: "前 40 不是完整概念宇宙。",
+    amount_note: "没有成交额序列，不判断放量。",
+    catalog_note: "还没有完整目录基线，不能识别全市场新设。",
+    rows: [{
+      kind: "industry", source: "eastmoney", code: "BK1", name: "测试行业", status: "aligned", status_label: "净额与涨跌同向",
+      main_net: 4e8, delta_net: 3e8, points: 2, from_clock: "10:00", to_clock: "10:10", change_pct: 1.2,
+      price_note: "净额变化和涨跌幅同向。这是两张快照的差，不是资金真实或虚假的判定。",
+      activity_note: "没有成交额序列，不判断放量。",
+      breadth_note: "上涨 20 只、下跌 3 只。",
+      diffusion_note: "只有龙头还在，不叫全面扩散。",
+      counter: [], caliber: "东财主力净额",
+    }],
+    absent: [], discoveries: [], renames: [],
+  },
 });
 
 test("实时洞察展示口径、证据、可靠性和非今日行情", async () => {
@@ -40,6 +56,10 @@ test("实时洞察展示口径、证据、可靠性和非今日行情", async ()
     assert.match(text, /不是龙虎榜机构席位/);
     assert.match(text, /可靠性 高/);
     assert.match(text, /深证成指 · 非今日/);
+    assert.match(text, /不是资金真实或虚假的判定/);
+    assert.match(text, /不判断放量/);
+    assert.match(text, /不能识别全市场新设/);
+    assert.match(text, /测试行业/);
     assert.match(text, /半导体/);
     assert.match(text, /从 1 只到 3 只/);
     assert.doesNotMatch(text, /建议买入|目标价|可以买/);
